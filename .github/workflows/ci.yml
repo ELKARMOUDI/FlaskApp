@@ -26,7 +26,7 @@ jobs:
 
       - name: Send email notification if tests fail
         if: failure()
-        uses: actions/send-mail@v1
+        uses: dawidd6/action-send-mail@v3
         with:
           server_address: smtp.gmail.com
           server_port: 587
