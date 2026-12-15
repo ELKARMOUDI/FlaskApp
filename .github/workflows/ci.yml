@@ -1,4 +1,4 @@
-name: CI Pipeline
+name: Final CI/CD Pipeline
 
 on:
   push:
@@ -7,7 +7,7 @@ on:
     branches: [ "main" ]
 
 jobs:
-  build-and-push:
+  unit-tests:
     runs-on: ubuntu-latest
     steps:
       - name: Checkout repository
@@ -24,8 +24,35 @@ jobs:
       - name: Run unit tests
         run: pytest
 
+      - name: Send email notification if tests fail
+        if: failure()
+        uses: actions/send-mail@v1
+        with:
+          server_address: smtp.gmail.com
+          server_port: 587
+          username: ${{ secrets.MAIL_USERNAME }}
+          password: ${{ secrets.MAIL_PASSWORD }}
+          subject: "CI Failure: Tests failed on ${{ github.repository }}"
+          body: "Tests failed in workflow run ${{ github.run_id }} on branch ${{ github.ref_name }}."
+          to: ${{ secrets.ALERT_EMAIL }}
+          from: ${{ secrets.MAIL_USERNAME }}
+
+  docker-build:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
       - name: Build Docker image
-        run: docker build -t ${{ secrets.DOCKER_USERNAME }}/flaskapp:${{ github.sha }} .
+        run: docker build -t flaskapp:${{ github.sha }} .
+
+  multi-registry-push:
+    needs: unit-tests
+    if: success() && github.event_name == 'push'
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
 
       - name: Log in to Docker Hub
         uses: docker/login-action@v3
@@ -33,5 +60,18 @@ jobs:
           username: ${{ secrets.DOCKER_USERNAME }}
           password: ${{ secrets.DOCKER_PASSWORD }}
 
-      - name: Push Docker image to Docker Hub
-        run: docker push ${{ secrets.DOCKER_USERNAME }}/flaskapp:${{ github.sha }}
+      - name: Log in to second registry (GHCR)
+        uses: docker/login-action@v3
+        with:
+          registry: ghcr.io
+          username: ${{ secrets.SECOND_REGISTRY_USERNAME }}
+          password: ${{ secrets.SECOND_REGISTRY_PASSWORD }}
+
+      - name: Build and push to two registries without testing
+        run: |
+          TAG="flaskapp:${{ github.sha }}"
+          docker build -t "${{ secrets.DOCKER_USERNAME }}/${TAG}" .
+          docker push "${{ secrets.DOCKER_USERNAME }}/${TAG}"
+
+          docker tag "${{ secrets.DOCKER_USERNAME }}/${TAG}" "ghcr.io/${{ secrets.SECOND_REGISTRY_USERNAME }}/${TAG}"
+          docker push "ghcr.io/${{ secrets.SECOND_REGISTRY_USERNAME }}/${TAG}"
