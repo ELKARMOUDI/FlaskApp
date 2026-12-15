@@ -24,19 +24,6 @@ jobs:
       - name: Run unit tests
         run: pytest
 
-      - name: Send email notification if tests fail
-        if: failure()
-        uses: dawidd6/action-send-mail@v3
-        with:
-          server_address: smtp.gmail.com
-          server_port: 587
-          username: ${{ secrets.MAIL_USERNAME }}
-          password: ${{ secrets.MAIL_PASSWORD }}
-          subject: "CI Failure: Tests failed on ${{ github.repository }}"
-          body: "Tests failed in workflow run ${{ github.run_id }} on branch ${{ github.ref_name }}."
-          to: ${{ secrets.ALERT_EMAIL }}
-          from: ${{ secrets.MAIL_USERNAME }}
-
   docker-build:
     runs-on: ubuntu-latest
     steps:
